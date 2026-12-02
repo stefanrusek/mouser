@@ -64,6 +64,8 @@ mod refusals_tests;
 #[cfg(test)]
 mod sas_tests;
 #[cfg(test)]
+mod skip_repro_tests;
+#[cfg(test)]
 mod state_tests;
 
 use crate::lock::LockExt;
