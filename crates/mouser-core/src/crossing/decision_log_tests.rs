@@ -147,3 +147,16 @@ async fn a_storm_of_capped_near_misses_writes_at_most_one_line() {
         assert_eq!(capped.len(), 1, "{capped:?}");
     }
 }
+
+#[test]
+fn a_hold_is_told_again_only_after_the_interval() {
+    use super::decision_log::{HELD_EVERY, held_due};
+    use crate::logging::events::{CrossOutcome::Held, CrossSide::Right};
+    let (mut told, t0) = (Vec::new(), std::time::Instant::now());
+    assert!(held_due(&mut told, Right, Held, t0), "the first is written");
+    let soon = t0 + HELD_EVERY / 2;
+    assert!(!held_due(&mut told, Right, Held, soon), "too soon");
+    let later = t0 + HELD_EVERY;
+    assert!(held_due(&mut told, Right, Held, later), "due again");
+    assert!(!held_due(&mut told, Right, Held, later + HELD_EVERY / 2));
+}

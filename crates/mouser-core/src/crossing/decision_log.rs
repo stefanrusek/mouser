@@ -11,7 +11,7 @@ use crate::layout::equalize;
 use crate::logging::events::{self, CrossOutcome, CrossSide, Decided};
 
 /// The least time between two lines of the same repeatable hold.
-const HELD_EVERY: Duration = Duration::from_secs(1);
+pub(super) const HELD_EVERY: Duration = Duration::from_secs(1);
 
 /// What one decision on this computer's own display saw.
 pub(super) struct Decision {
@@ -28,6 +28,29 @@ pub(super) struct Decision {
     pub stale: bool,
     /// When the last return was, and whether a decision had been made since.
     pub after_return: Option<(Instant, bool)>,
+}
+
+/// [`Crossing::held_due`] on the record of what was last told.
+pub(super) fn held_due(
+    told: &mut Vec<(CrossSide, CrossOutcome, Instant)>,
+    side: CrossSide,
+    outcome: CrossOutcome,
+    now: Instant,
+) -> bool {
+    match told
+        .iter_mut()
+        .find(|(s, o, _)| *s == side && *o == outcome)
+    {
+        Some((_, _, at)) if now.saturating_duration_since(*at) < HELD_EVERY => false,
+        Some((_, _, at)) => {
+            *at = now;
+            true
+        }
+        None => {
+            told.push((side, outcome, now));
+            true
+        }
+    }
 }
 
 impl Crossing {
@@ -79,21 +102,7 @@ impl Crossing {
     /// at most once per [`HELD_EVERY`], so a push at a blocked edge (hundreds
     /// of events a second) is one line (FR-008).
     fn held_due(&mut self, side: CrossSide, outcome: CrossOutcome, now: Instant) -> bool {
-        match self
-            .held_told
-            .iter_mut()
-            .find(|(s, o, _)| *s == side && *o == outcome)
-        {
-            Some((_, _, at)) if now.saturating_duration_since(*at) < HELD_EVERY => false,
-            Some((_, _, at)) => {
-                *at = now;
-                true
-            }
-            None => {
-                self.held_told.push((side, outcome, now));
-                true
-            }
-        }
+        held_due(&mut self.held_told, side, outcome, now)
     }
 
     /// Whether moving by `by` from local point `p` would cross onto another

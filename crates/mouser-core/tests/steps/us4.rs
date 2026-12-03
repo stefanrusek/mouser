@@ -80,6 +80,25 @@ fn push(platform: &VirtualPlatform, dx: f64, dy: f64, abs: (f64, f64)) {
     platform.send_input(LocalInput::Motion { dx, dy, abs });
 }
 
+/// Move the pointer on another computer by (`dx`, `dy`) in events of at most
+/// 300 px per axis: one event moves it at most half a display (004: the
+/// per-event delta cap). Stops once control is back here, then lets the
+/// 250 ms of stale event positions after a return pass.
+async fn drive(platform: &VirtualPlatform, dx: f64, dy: f64) {
+    let events = (dx.abs().max(dy.abs()) / 300.0).ceil().max(1.0) as usize;
+    for _ in 0..events {
+        if !platform.is_grabbed() {
+            break;
+        }
+        let step = (dx / events as f64, dy / events as f64);
+        push(platform, step.0, step.1, (640.0, 360.0));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    if !platform.is_grabbed() {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+}
+
 fn push_right(platform: &VirtualPlatform) {
     push(platform, 1.0, 0.0, (1919.0, 540.0));
 }
@@ -284,7 +303,7 @@ async fn crosses_at_the_new_edges(w: &mut ArrangeWorld) {
         })
         .await;
         assert!(c.is_grabbed(), "{controller} holds its devices");
-        push(&c, back.0, back.1, (640.0, 360.0));
+        drive(&c, back.0, back.1).await;
         until(&format!("{controller} to get control back"), || {
             !c.is_grabbed()
         })
@@ -413,7 +432,7 @@ async fn never_crosses_onto_it(w: &mut ArrangeWorld) {
         "{:?}",
         beta.injected()
     );
-    push(&alpha, -9000.0, 0.0, (960.0, 540.0));
+    drive(&alpha, -9000.0, 0.0).await;
     until("Alpha to get control back", || !alpha.is_grabbed()).await;
 
     // Undo: the display is back where it was.
@@ -510,7 +529,7 @@ async fn maps_full_edge_to_full_edge(w: &mut ArrangeWorld) {
             |i| matches!(i, Injected::MotionAbs { x, y } if near(*x, 0.0) && (y - lands).abs() < 2.0),
         )
         .await;
-        push(&alpha, -9000.0, 0.0, (960.0, 540.0));
+        drive(&alpha, -9000.0, 0.0).await;
         until("Alpha to get control back", || !alpha.is_grabbed()).await;
     }
 }

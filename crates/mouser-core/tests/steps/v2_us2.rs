@@ -188,6 +188,9 @@ impl LogWorld {
     /// Beta has the pointer.
     async fn cross_to_beta(&mut self) {
         let (alpha, beta) = (self.platform("Alpha"), self.platform("Beta"));
+        // Event positions are stale for 250 ms after a return (004); the push
+        // below uses a made-up position, so let any such window pass first.
+        tokio::time::sleep(Duration::from_millis(300)).await;
         beta.take_injected();
         push_toward("Alpha", &alpha);
         until("Beta to have the pointer", || {

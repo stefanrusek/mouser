@@ -101,6 +101,26 @@ fn motion(dx: f64) -> LocalInput {
     }
 }
 
+/// Move the pointer `dx` on another computer in as many events as it takes:
+/// one event moves it at most half a 1920 px display (004: the per-event
+/// delta cap). Stops once control is back here, so no later event is taken
+/// for a local move from this helper's made-up position.
+async fn drive(platform: &VirtualPlatform, dx: f64) {
+    let events = (dx.abs() / 960.0).ceil().max(1.0) as usize;
+    for _ in 0..events {
+        if !platform.is_grabbed() {
+            break;
+        }
+        platform.send_input(motion(dx.signum() * 960.0));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    if !platform.is_grabbed() {
+        // Event positions are held stale for 250 ms after a return; the next
+        // push in these scenarios uses a made-up position, so let it pass.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+}
+
 /// Push the shared mouse off the right edge of the computer's display.
 fn push_right(platform: &VirtualPlatform) {
     platform.send_input(LocalInput::Motion {
@@ -423,7 +443,7 @@ async fn works_from_every_computer(w: &mut CrossWorld) {
         })
         .await;
         assert!(c.is_grabbed(), "{controller} holds its devices");
-        c.send_input(motion(back));
+        drive(&c, back).await;
         until(&format!("{controller} to get control back"), || {
             !c.is_grabbed()
         })
@@ -493,7 +513,7 @@ async fn shortcut_has_the_local_effect(w: &mut CrossWorld) {
         "Command-C is Control-C on Windows"
     );
     // The other way: Control-C on the Windows keyboard is Command-C on the Mac.
-    mac.send_input(motion(-2000.0));
+    drive(&mac, -2000.0).await;
     until("the Mac to get control back", || !mac.is_grabbed()).await;
     mac.take_injected();
     push_left(&win);
@@ -535,7 +555,7 @@ async fn shortcut_has_the_local_effect(w: &mut CrossWorld) {
         "Control-C is Command-C on the Mac"
     );
     // Windows and Linux share their shortcuts.
-    win.send_input(motion(2000.0));
+    drive(&win, 2000.0).await;
     until("Windows to get control back", || !win.is_grabbed()).await;
     push_right(&win);
     injected(&tux, "Linux entered", |i| {
@@ -635,7 +655,7 @@ async fn moves_among_displays(w: &mut CrossWorld) {
         |i| matches!(i, Injected::MotionAbs { x, .. } if *x >= 1920.0),
     )
     .await;
-    beta.send_input(motion(-5000.0));
+    drive(&beta, -5000.0).await;
     injected(
         &alpha,
         "Alpha's left display",
@@ -643,9 +663,7 @@ async fn moves_among_displays(w: &mut CrossWorld) {
     )
     .await;
     // Back to Beta over both displays, from Alpha's own devices.
-    for _ in 0..3 {
-        beta.send_input(motion(5000.0));
-    }
+    drive(&beta, 5000.0).await;
     until("Beta to get control back", || !beta.is_grabbed()).await;
     // Alpha's pointer is on its right display, at the edge toward Beta.
     alpha.send_input(LocalInput::Motion {
@@ -971,7 +989,7 @@ async fn press_buttons_4_and_5(w: &mut CrossWorld) {
         alpha.send_input(button(b, false));
     }
     // On to Gamma, across Beta.
-    alpha.send_input(motion(1920.0));
+    drive(&alpha, 1920.0).await;
     injected(&gamma, "Gamma entered", |i| {
         matches!(i, Injected::MotionAbs { .. })
     })
