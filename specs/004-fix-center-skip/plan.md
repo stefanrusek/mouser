@@ -115,3 +115,11 @@ is horizontal only and gets a vertical sibling (`skip_repro_vertical_tests.rs` o
 - Dead-reckoning assumes `dx` is reliable after a return (macOS delta fields are; Windows/Linux backends pass raw
   deltas). If hardware shows legit motion rejected, the 250 ms bound limits the damage.
 - Owner confirms SC-002 on hardware afterward; no hardware access during implementation.
+- Cap scope (F2): the half-display cap is intentionally global and also applies to two-computer layouts. FR-005 means no change
+  for normal motion; a single huge delta (larger than half a display) now needs two events to cross, even with two computers.
+  A two-computer test records this behavior.
+- `reckoned` is not clamped to the display and can drift beyond it inside the 250 ms window (F3). Clamp it to the display
+  rect if that is simple; otherwise accept, since the window bounds the drift.
+- The cap fraction 1/2 is fixed unless a test shows otherwise (F6).
+- Pushing and the CI gate belong to the orchestrator, not a task; the local gate fails while Mouser.app runs. The owner
+  confirms SC-002 on hardware afterward.
