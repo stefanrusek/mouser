@@ -61,7 +61,8 @@ async fn many_small_steps_visit_the_center_before_the_far_computer() {
     let mut visited_center = false;
     for _ in 0..400 {
         x += 10.0;
-        b.platform.send_input(motion_at(10.0, (x.min(1919.0), 540.0)));
+        b.platform
+            .send_input(motion_at(10.0, (x.min(1919.0), 540.0)));
         settle().await;
         let active = status(b).await.active_computer;
         if active == b.engine.computer_id() {

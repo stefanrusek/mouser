@@ -190,3 +190,32 @@ fn a_display_is_found_by_id() {
     };
     assert_eq!(index_of(&p, &missing), None);
 }
+
+#[test]
+fn cap_delta_limits_each_axis_to_half_the_extent() {
+    // Non-square: 200 wide, 100 tall, so the caps are 100 and 50.
+    let extent = (200.0, 100.0);
+    assert_eq!(cap_delta(extent, (5000.0, 5000.0)), (100.0, 50.0));
+    assert_eq!(cap_delta(extent, (-5000.0, -5000.0)), (-100.0, -50.0));
+}
+
+#[test]
+fn cap_delta_leaves_an_axis_within_its_cap_untouched() {
+    let extent = (200.0, 100.0);
+    assert_eq!(cap_delta(extent, (30.0, -20.0)), (30.0, -20.0));
+    assert_eq!(cap_delta(extent, (100.0, 50.0)), (100.0, 50.0));
+}
+
+#[test]
+fn cap_delta_caps_only_the_axis_that_is_over() {
+    let extent = (200.0, 100.0);
+    assert_eq!(cap_delta(extent, (500.0, 20.0)), (100.0, 20.0));
+    assert_eq!(cap_delta(extent, (-20.0, -500.0)), (-20.0, -50.0));
+    // 80 is over the vertical cap but within the horizontal one.
+    assert_eq!(cap_delta(extent, (80.0, 80.0)), (80.0, 50.0));
+}
+
+#[test]
+fn cap_delta_of_zero_is_zero() {
+    assert_eq!(cap_delta((200.0, 100.0), (0.0, 0.0)), (0.0, 0.0));
+}
