@@ -79,6 +79,26 @@ tagged! {
 }
 
 tagged! {
+    /// What a crossing decision came to (`crossing.decided`).
+    CrossOutcome {
+        Crossed => "crossed",
+        Held => "held",
+        HeldStale => "held_stale",
+        HeldCapped => "held_capped",
+    }
+}
+
+tagged! {
+    /// The edge of a display a crossing decision concerned.
+    CrossSide {
+        Left => "left",
+        Right => "right",
+        Top => "top",
+        Bottom => "bottom",
+    }
+}
+
+tagged! {
     /// The kind of input or request the operating system refused.
     InputKind {
         Key => "key",
@@ -256,6 +276,47 @@ pub fn pointer_shown(reason: PointerShown) -> Event {
         None,
         fields(json!({"reason": reason.as_str()})),
     )
+}
+
+/// The pointer was handed back and put at `x`, `y` (local, whole pixels).
+pub fn pointer_returned(x: f64, y: f64) -> Event {
+    Event::new(
+        LogLevel::Info,
+        "pointer.shown",
+        None,
+        fields(
+            json!({"reason": PointerShown::Returned.as_str(), "x": x.round() as i64, "y": y.round() as i64}),
+        ),
+    )
+}
+
+/// What one crossing decision used and came to.
+pub struct Decided {
+    pub outcome: CrossOutcome,
+    pub side: CrossSide,
+    /// The position the decision used.
+    pub at: (f64, f64),
+    /// The movement it used on both axes, after any cap.
+    pub moved: (f64, f64),
+    /// How long since the last return, when this follows one.
+    pub since_return: Option<std::time::Duration>,
+}
+
+/// A crossing was decided, or held at an edge for a reason worth telling.
+pub fn crossing_decided(d: &Decided) -> Event {
+    let mut map = fields(json!({
+        "outcome": d.outcome.as_str(),
+        "side": d.side.as_str(),
+        "x": d.at.0.round() as i64,
+        "y": d.at.1.round() as i64,
+        "dx": d.moved.0.round() as i64,
+        "dy": d.moved.1.round() as i64,
+        "after_return": d.since_return.is_some(),
+    }));
+    if let (Some(map), Some(since)) = (map.as_mut(), d.since_return) {
+        map.insert("since_return_ms".into(), json!(since.as_millis() as u64));
+    }
+    Event::new(LogLevel::Info, "crossing.decided", None, map)
 }
 
 /// The operating system refused an input of `kind`; `peer` is the controller

@@ -19,7 +19,8 @@ The **Spec** column cites spec.md (Story n sc. m). A `peer` column value of ✓ 
 | `logging.enabled` / `logging.disabled` | info | – | `path` (as 001) | 001 |
 | `control.changed` | info | – | `from` (computer id), `to` (computer id), `how` (crossing/panic/quickjump/pause/link_lost/capture_lost/elevated_app/fault/quit/entered), `app?`, `app_admin?` (bool). `app`/`app_admin` are present when this computer is `to`. | S2 sc.2 |
 | `pointer.hidden` | info | – | `reason` (crossing_out/quickjump) | S2 sc.3 |
-| `pointer.shown` | info | – | `reason` (returned/capture_lost/fault/quit/startup_recovery/guard) | S2 sc.3 |
+| `pointer.shown` | info | – | `reason` (returned/capture_lost/fault/quit/startup_recovery/guard), `x?`, `y?` (integers, present when `reason` is `returned`: the landing position) | S2 sc.3, 004 |
+| `crossing.decided` | info | – | `outcome` (crossed/held/held_stale/held_capped), `side` (left/right/top/bottom), `x`, `y` (integers, position the decision used), `dx`, `dy` (integers, movement used after any cap), `after_return` (bool), `since_return_ms?` (integer, present when `after_return`). Written for every cross; for a no-cross only for the first decision after a return or when the edge was reached and rejected (`held_stale`: event `abs` discarded as stale; `held_capped`: capped delta did not pass the edge). Never for routine motion. | 004 |
 | `input.refused` | warn | ✓ (the controller) | `kind` (key/button/motion/scroll/grab/warp), `app?`, `app_admin?`. Written for the first refusal of a kind after an accepted input of that kind or after control changed. | S2 sc.4, S1 sc.1 |
 | `input.refused_run_ended` | info | ✓ | `kind`, `count` (refusals in the run) | S2 sc.4 |
 | `peer.connected` | info | ✓ | `version`, `os` (fields added) | 001 |

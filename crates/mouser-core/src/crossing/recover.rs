@@ -22,7 +22,7 @@ impl Crossing {
             self.moved(r.computer, self.me, ControlHow::Fault);
         }
         self.session.sent = Pressed::default();
-        self.ungrab(PointerShown::Fault);
+        self.ungrab(PointerShown::Fault, None);
         self.end_receiving();
         self.dirty.notify_one();
     }

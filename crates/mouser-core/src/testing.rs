@@ -719,7 +719,15 @@ pub(crate) fn push_down(node: &TestNode) {
 /// A desk of Top, Middle and Bottom stacked in that order, each display one
 /// 296 mm step below the one above, all connected and placed.
 pub(crate) async fn stacked_desk(lab: &Lab) -> Vec<TestNode> {
-    let nodes = desk_of(lab, &["Top", "Middle", "Bottom"]).await;
+    stack(desk_of(lab, &["Top", "Middle", "Bottom"]).await).await
+}
+
+/// [`stacked_desk`] with every computer writing its log.
+pub(crate) async fn logged_stacked_desk(lab: &Lab) -> Vec<TestNode> {
+    stack(logged_desk_of(lab, &["Top", "Middle", "Bottom"]).await).await
+}
+
+async fn stack(nodes: Vec<TestNode>) -> Vec<TestNode> {
     let mut layout = layout_of(&nodes[0]).await;
     let x = layout["placements"][0]["x"].clone();
     let y = layout["placements"][0]["y"].as_i64().unwrap();

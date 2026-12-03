@@ -614,3 +614,47 @@ fn the_service_writes_its_session_engine_and_ctrl_alt_del_events() {
         );
     }
 }
+
+#[test]
+fn a_return_says_where_the_pointer_landed_in_whole_pixels() {
+    expect(
+        pointer_returned(12.6, 540.2),
+        "pointer.shown",
+        "info",
+        None,
+        json!({"reason": "returned", "x": 13, "y": 540}),
+    );
+}
+
+#[test]
+fn crossing_decided_carries_outcome_side_position_and_movement() {
+    use std::time::Duration;
+    let sides: Vec<_> = CrossSide::ALL.iter().map(|s| s.as_str()).collect();
+    assert_eq!(sides, ["left", "right", "top", "bottom"]);
+    let outcomes: Vec<_> = CrossOutcome::ALL.iter().map(|o| o.as_str()).collect();
+    assert_eq!(outcomes, ["crossed", "held", "held_stale", "held_capped"]);
+    for outcome in CrossOutcome::ALL {
+        for side in CrossSide::ALL {
+            let line = |since_return| Decided {
+                outcome: *outcome,
+                side: *side,
+                at: (1919.4, 540.6),
+                moved: (-3.5, 0.2),
+                since_return,
+            };
+            let fresh = checked(crossing_decided(&line(None)));
+            assert_eq!(fresh["event"], "crossing.decided");
+            assert_eq!(fresh["level"], "info");
+            let f = &fresh["fields"];
+            assert_eq!(f["outcome"], outcome.as_str());
+            assert_eq!(f["side"], side.as_str());
+            assert_eq!((f["x"].clone(), f["y"].clone()), (json!(1919), json!(541)));
+            assert_eq!((f["dx"].clone(), f["dy"].clone()), (json!(-4), json!(0)));
+            assert_eq!(f["after_return"], false);
+            assert!(f.get("since_return_ms").is_none());
+            let after = checked(crossing_decided(&line(Some(Duration::from_millis(37)))));
+            assert_eq!(after["fields"]["after_return"], true);
+            assert_eq!(after["fields"]["since_return_ms"], 37);
+        }
+    }
+}

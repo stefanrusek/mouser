@@ -12,6 +12,7 @@ pub mod buttons;
 pub mod capture_lost;
 pub mod controller;
 pub mod corners;
+mod decision_log;
 pub mod elevated;
 pub mod fullscreen;
 pub mod loss;
@@ -35,6 +36,8 @@ mod capture_lost_tests;
 mod controller_tests;
 #[cfg(test)]
 mod corners_tests;
+#[cfg(test)]
+mod decision_log_tests;
 #[cfg(test)]
 mod elevated_tests;
 #[cfg(test)]
@@ -197,6 +200,13 @@ pub(crate) struct Crossing {
     pub pointer: (f64, f64),
     /// Set from a return until the event positions can be trusted again.
     pub landed: Option<pointer::Landed>,
+    /// When each repeatable `crossing.decided` hold was last written, so a
+    /// push at a blocked edge says it once a second, not once per event.
+    pub held_told: Vec<(
+        crate::logging::events::CrossSide,
+        crate::logging::events::CrossOutcome,
+        std::time::Instant,
+    )>,
     /// The clipboard task, told of the paste shortcut and the hotkey.
     pub clipboard: UnboundedSender<Command>,
     /// Files being dragged out of this computer; `None` where the platform
@@ -255,6 +265,7 @@ impl Crossing {
             letters_from: None,
             pointer: (0.0, 0.0),
             landed: None,
+            held_told: Vec::new(),
             clipboard: host.clipboard,
             drag: host.drag,
             transfers: host.transfers,

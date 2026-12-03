@@ -26,13 +26,14 @@ use support::release::{Host, Signer};
 
 /// Every event of the catalog that core emits (the others are written by the
 /// platform backends, the app and the service).
-const CORE_EMITS: [&str; 25] = [
+const CORE_EMITS: [&str; 26] = [
     "log.header",
     "logging.enabled",
     "logging.disabled",
     "control.changed",
     "pointer.hidden",
     "pointer.shown",
+    "crossing.decided",
     "input.refused",
     "input.refused_run_ended",
     "peer.connected",
