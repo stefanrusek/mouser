@@ -81,20 +81,42 @@ impl Crossing {
         if self.paused {
             return;
         }
-        let Some(here) = self.map.placed.iter().position(|p| {
-            let (ox, oy) = p.display.origin_local;
-            let (w, h) = p.display.logical_size;
-            p.display.display_id.computer == self.me
-                && (f64::from(ox)..=f64::from(ox) + f64::from(w)).contains(&abs.0)
-                && (f64::from(oy)..=f64::from(oy) + f64::from(h)).contains(&abs.1)
-        }) else {
+        // Just after a return the event positions are stale: dead-reckon from
+        // the landing point until one agrees or the window ends.
+        let mut base = abs;
+        if let Some(l) = self.landed {
+            match self.local_display_at(l.reckoned) {
+                Some(h) => {
+                    let (lw, lh) = self.map.placed[h].display.logical_size;
+                    let step = edges::cap_delta((f64::from(lw), f64::from(lh)), (dx, dy));
+                    let next = self.clamp_local(h, (l.reckoned.0 + step.0, l.reckoned.1 + step.1));
+                    if l.over(next, abs, now) {
+                        self.landed = None;
+                    } else {
+                        base = l.reckoned;
+                        self.pointer = base;
+                    }
+                }
+                None => self.landed = None,
+            }
+        }
+        let Some(here) = self.local_display_at(base) else {
             return;
         };
         let source = &self.map.placed[here];
         let (ox, oy) = source.display.origin_local;
+        let (lw, lh) = source.display.logical_size;
+        let (dx, dy) = edges::cap_delta((f64::from(lw), f64::from(lh)), (dx, dy));
+        if self.landed.is_some() {
+            let next = self.clamp_local(here, (base.0 + dx, base.1 + dy));
+            if let Some(l) = self.landed.as_mut() {
+                l.reckoned = next;
+            }
+        }
+        let source = &self.map.placed[here];
         let wanted = edges::to_desk(
             source,
-            (abs.0 + dx - f64::from(ox), abs.1 + dy - f64::from(oy)),
+            (base.0 + dx - f64::from(ox), base.1 + dy - f64::from(oy)),
         );
         let (mx, my) = edges::mm_per_px(source);
         match equalize::step(&self.map.placed, here, wanted, self.map.equalize) {
@@ -108,6 +130,27 @@ impl Crossing {
             Step::Cross { .. } => {}
             _ => self.bumps.release(),
         }
+    }
+
+    /// The index of this computer's display holding local point `p`.
+    fn local_display_at(&self, p: (f64, f64)) -> Option<usize> {
+        self.map.placed.iter().position(|d| {
+            let (ox, oy) = d.display.origin_local;
+            let (w, h) = d.display.logical_size;
+            d.display.display_id.computer == self.me
+                && (f64::from(ox)..=f64::from(ox) + f64::from(w)).contains(&p.0)
+                && (f64::from(oy)..=f64::from(oy) + f64::from(h)).contains(&p.1)
+        })
+    }
+
+    /// `p` limited to the local rectangle of display `index`.
+    fn clamp_local(&self, index: usize, p: (f64, f64)) -> (f64, f64) {
+        let (ox, oy) = self.map.placed[index].display.origin_local;
+        let (w, h) = self.map.placed[index].display.logical_size;
+        (
+            p.0.clamp(f64::from(ox), f64::from(ox) + f64::from(w)),
+            p.1.clamp(f64::from(oy), f64::from(oy) + f64::from(h)),
+        )
     }
 
     /// Release what the state being left holds: the held keys and buttons
@@ -165,6 +208,7 @@ impl Crossing {
         if let Err(Error::Os(_)) = self.grab(reason) {
             return;
         }
+        self.landed = None;
         let from = self.session.remote().unwrap_or(self.me);
         // This computer's own devices take over: whoever was driving it stops
         // being obeyed (what it held is released here).
@@ -228,6 +272,8 @@ impl Crossing {
         } else {
             PointerShown::Returned
         });
+        self.landed = Some(super::pointer::Landed::new((x, y), Instant::now()));
+        self.pointer = (x, y);
         let io = self.io.as_mut().expect("input is running");
         let warped = io.capture.warp(x, y);
         self.tally(InputKind::Warp, None, &warped);
@@ -310,7 +356,12 @@ impl Crossing {
             .clone();
         let (computer, speed, back) = (r.computer, r.speed, r.back);
         let from = edges::index_of(&self.map.placed, &r.display).expect("display is on the map");
-        let wanted = (r.at.0 + dx * speed.0, r.at.1 + dy * speed.1);
+        let rect = self.map.placed[from].rect;
+        let (dx, dy) = edges::cap_delta(
+            (f64::from(rect.w), f64::from(rect.h)),
+            (dx * speed.0, dy * speed.1),
+        );
+        let wanted = (r.at.0 + dx, r.at.1 + dy);
         match equalize::step(&self.map.placed, from, wanted, self.map.equalize) {
             Step::Stay => {
                 self.bumps.release();

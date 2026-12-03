@@ -2,6 +2,8 @@
 //! here, so the log says when it was hidden or shown and why (Story 2
 //! scenario 3).
 
+use std::time::{Duration, Instant};
+
 use super::Crossing;
 use crate::logging::events::{self, InputKind, PointerHidden, PointerShown};
 
@@ -39,5 +41,39 @@ impl Crossing {
             self.log
                 .write(events::pointer_shown(PointerShown::CaptureLost));
         }
+    }
+}
+
+/// How long after a return the event positions are not trusted.
+const LANDED_WINDOW: Duration = Duration::from_millis(250);
+/// How close an event's position must be to the dead-reckoned one to be
+/// believed again (the macOS echo radius), per axis.
+const LANDED_RADIUS: f64 = 3.0;
+
+/// The pointer was just warped back here. Events already queued still carry
+/// the position it was parked at, so until one agrees with where the pointer
+/// was put (or the window ends) the position is dead-reckoned from the
+/// landing point and event `abs` is never read for a crossing decision.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Landed {
+    /// Where the pointer has got to, from the landing point and the deltas.
+    pub reckoned: (f64, f64),
+    pub since: Instant,
+}
+
+impl Landed {
+    pub fn new(at: (f64, f64), now: Instant) -> Self {
+        Self {
+            reckoned: at,
+            since: now,
+        }
+    }
+
+    /// Whether the window is over, or `abs` agrees with `reckoned` on both
+    /// axes: the event positions are trustworthy again.
+    pub fn over(&self, reckoned: (f64, f64), abs: (f64, f64), now: Instant) -> bool {
+        now.saturating_duration_since(self.since) >= LANDED_WINDOW
+            || ((abs.0 - reckoned.0).abs() <= LANDED_RADIUS
+                && (abs.1 - reckoned.1).abs() <= LANDED_RADIUS)
     }
 }
