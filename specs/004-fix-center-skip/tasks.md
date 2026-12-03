@@ -48,8 +48,9 @@ All paths are relative to the repo root `/Users/stefanrusek/Code/mouser`. Crate:
 
 - [ ] T010 [US1] Add the `Landed { at: (f64, f64), reckoned: (f64, f64), since: Instant }` state as `Option<Landed>` on `Crossing` in `crates/mouser-core/src/crossing/mod.rs` (a small helper next to `pointer.rs` if `controller.rs` size warrants it). Per data-model.md: `reckoned` accumulates `dx` and `dy`; invariant: while set, no crossing decision reads an event's `abs`.
 - [ ] T011 [US1] In `crates/mouser-core/src/crossing/controller.rs`, set `Landed` in `return_local` (around line 203) when it warps to `(x, y)`; clear it when control leaves local. While set, `self.pointer` holds `reckoned`.
-- [ ] T012 [US1] In `cross_from_local` (`controller.rs`, around line 46) while `Landed` is set: ignore event `abs` on BOTH axes, dead-reckon from `reckoned` plus `dx` and `dy`; clear `Landed` when `|abs.x - reckoned.x| <= 3` AND `|abs.y - reckoned.y| <= 3` (3 px = macOS echo RADIUS), or after 250 ms, whichever first. After clearing, trust `abs` as today.
+- [ ] T012 [US1] In `cross_from_local` (`controller.rs`, around line 46) while `Landed` is set: ignore event `abs` on BOTH axes, dead-reckon from `reckoned` plus `dx` and `dy`; clear `Landed` when `|abs.x - reckoned.x| <= 3` AND `|abs.y - reckoned.y| <= 3` (3 px = macOS echo RADIUS), or after 250 ms, whichever first. After clearing, trust `abs` as today. Note: `reckoned` is not clamped and can drift inside the window; clamp it to the display rect if that is simple (plan Risks).
 - [ ] T013 [US1] Apply `layout::edges::cap_delta` (T002) to the per-event delta in `cross_from_local` (local logical px of the current display) and `move_remote` (`Rect.w`/`Rect.h` in desk mm, with the existing speed scaling order preserved) in `controller.rs`, before `wanted` is computed. Two-computer and non-fast movement must be unchanged (FR-005).
+- [ ] T014a [US1] Two-computer large-delta test in `crates/mouser-core/src/crossing/skip_repro_tests.rs`: on a two-computer desk, a single `dx` larger than half the display no longer crosses in one event (the cap is intentionally global); the next event crosses. Normal-motion two-computer tests stay unchanged (FR-005 means no change for normal motion).
 - [ ] T014 [US1] Run `cargo test -p mouser-core crossing` and confirm T005-T009 and all pre-existing crossing tests pass (SC-004). Only the FR-009 test may have changed.
 
 **Checkpoint**: US1 complete and independently verifiable (horizontal and vertical); MVP.
@@ -64,15 +65,15 @@ All paths are relative to the repo root `/Users/stefanrusek/Code/mouser`. Crate:
 
 ### Tests for US2 (write first)
 
-- [ ] T015 [P] [US2] In `crates/mouser-core/src/logging/events_tests.rs` add cases for the typed constructors: `crossing.decided` for each outcome (crossed, held_stale, held_capped), each side (left/right/top/bottom), `after_return` true with `since_return_ms` and false without it; `pointer.shown` with `reason=returned` carrying `x`,`y` and other reasons without them. Positions and movement are integers.
+- [ ] T015 [P] [US2] In `crates/mouser-core/src/logging/events_tests.rs` add cases for the typed constructors: `crossing.decided` for each outcome (crossed, held, held_stale, held_capped), each side (left/right/top/bottom), `after_return` true with `since_return_ms` and false without it; `pointer.shown` with `reason=returned` carrying `x`,`y` and other reasons without them. Positions and movement are integers.
 - [ ] T016 [P] [US2] Crossing log tests (new file `crates/mouser-core/src/crossing/decision_log_tests.rs`, registered in `crossing/mod.rs`): `crossing.decided` is written for a cross on each of the four sides; the near-miss after a return (first decision, `held_stale`); a capped near-miss (`held_capped`); no line for routine in-bounds motion; `pointer.shown` returned carries the landing `x`,`y`; all emitted lines validate against the schema (see `crates/mouser-core/tests/contract_log_events.rs`).
 
 ### Implementation for US2
 
-- [ ] T017 [P] [US2] Update `crates/mouser-proto/schemas/log-events.schema.json`: add the `crossing.decided` event (level info; fields `outcome` enum crossed/held_stale/held_capped, `side` enum left/right/top/bottom, integer `x`,`y`,`dx`,`dy`, boolean `after_return`, optional integer `since_return_ms` present when `after_return`) and optional integer `x`,`y` on `pointer.shown`. All objects are `additionalProperties: false`, so every field must be declared.
+- [ ] T017 [P] [US2] Update `crates/mouser-proto/schemas/log-events.schema.json`: add the `crossing.decided` event (level info; fields `outcome` enum crossed/held/held_stale/held_capped, `side` enum left/right/top/bottom, integer `x`,`y`,`dx`,`dy`, boolean `after_return`, optional integer `since_return_ms` present when `after_return`) and optional integer `x`,`y` on `pointer.shown`. All objects are `additionalProperties: false`, so every field must be declared.
 - [ ] T018 [P] [US2] Mirror the catalog rows from `specs/004-fix-center-skip/contracts/log-events-delta.md` into `specs/002-mouser-v2/contracts/log-events.md` (new `crossing.decided` row; `pointer.shown` optional `x`,`y`). Keep `crates/mouser-core/tests/contract_log_events.rs` passing; extend it if it enumerates events.
 - [ ] T019 [US2] Add typed constructors in `crates/mouser-core/src/logging/events.rs` for `crossing.decided` and the extended `pointer.shown` (round positions and movement to integers), following the existing catalog conventions.
-- [ ] T020 [US2] Emit the events in `crates/mouser-core/src/crossing/controller.rs` (and `pointer.rs` for `pointer.shown`): `pointer.shown reason=returned` with landing `x`,`y`; `crossing.decided` for every cross, and for a no-cross only when it is the first decision after a return or position/movement reached the edge threshold on any side and was rejected (`held_stale` when `abs` discarded as stale, `held_capped` when the capped delta did not pass the edge). Use `x`,`y` = the position the decision used, `dx`,`dy` after capping, `since_return_ms` from `Landed.since`. Never log routine in-bounds motion (FR-006/FR-008).
+- [ ] T020 [US2] Emit the events in `crates/mouser-core/src/crossing/controller.rs` (and `pointer.rs` for `pointer.shown`): `pointer.shown reason=returned` with landing `x`,`y`; `crossing.decided` for every cross, and for a no-cross only when it is the first decision after a return or position/movement reached the edge threshold on any side and was rejected (`held` for the first decision after a return when nothing was rejected, `held_stale` when `abs` discarded as stale, `held_capped` when the capped delta did not pass the edge). Use `x`,`y` = the position the decision used, `dx`,`dy` after capping, `since_return_ms` from `Landed.since`. Never log routine in-bounds motion (FR-006/FR-008).
 - [ ] T021 [US2] Run `cargo test -p mouser-core logging`, `cargo test -p mouser-core contract_log_events`, and `cargo test -p mouser-core crossing`; confirm all pass.
 
 **Checkpoint**: US2 complete; logs diagnose any future skip.
@@ -81,11 +82,14 @@ All paths are relative to the repo root `/Users/stefanrusek/Code/mouser`. Crate:
 
 ## Phase 5: Polish and Cross-Cutting
 
-- [ ] T022 [P] Update docs that list log events: `docs/troubleshooting.md` (mention `crossing.decided` and the `x`,`y` on `pointer.shown` returned, and how to read a skip from them). Search `docs/` for other crossing or log-event lists and update them.
+- [ ] T022 [P] Update docs that list log events: `docs/troubleshooting.md` (mention `crossing.decided` and the `x`,`y` on `pointer.shown` returned, and how to read a skip from them). Search `docs/` for other crossing or log-event lists and update them. Also check `docs/technical-decisions.md` and `docs/product-requirements.md`; if nothing there needs changing, record "no change" in the task notes.
 - [ ] T023 [P] Check `crates/mouser-core/src/crossing/controller.rs` size and any file-size or lint limits; split a helper out if needed. Run `cargo fmt` and `cargo clippy -p mouser-core --all-targets`.
-- [ ] T024 Push the branch only when the orchestrator asks; the CI gate (not the local gate, which fails while Mouser.app runs) is the full verification. Leave SC-002 (hardware, one week of use) for the owner to confirm.
 
 ---
+
+## Notes
+
+Pushing and the CI gate are the orchestrator's job (the local gate fails while Mouser.app runs). SC-002 (hardware, one week of use) is for the owner to confirm. The cap fraction 1/2 is fixed unless a test shows otherwise.
 
 ## Dependencies and Order
 

@@ -75,13 +75,13 @@ Evidence gathered 2026-12-03 on branch `004-fix-center-skip`. Method: read the c
   display; sweeps are many events.
 - Rejected: capping at the remaining distance (same result with more branches); forbidding a crossing in the same event
   as an arrival (does not stop dx=5000 on the second event).
-- Open point left to tasks: exact constant (1/2) may be tuned by the tests.
+- The 1/2 fraction is fixed unless a test shows otherwise. The cap is intentionally global: it applies to two-computer layouts too (see plan Risks).
 
 ### D3 - Logging (Story 2)
 - New event `crossing.decided` (info): written for every cross (left, right, top or bottom), and for a no-cross only when
   it is a near-miss: the first decision after a return, or `abs` or movement reached the edge threshold on ANY side
   (left, right, top, bottom) but was rejected (discarded as stale or capped). Fields: `outcome`
-  (crossed/held_stale/held_capped), `side` (left/right/top/bottom: the side exited or approached), `x`, `y`
+  (crossed/held/held_stale/held_capped; `held` = first decision after a return, nothing rejected), `side` (left/right/top/bottom: the side exited or approached), `x`, `y`
   (position used), `dx`, `dy` (movement used on both axes, after capping), `after_return` (bool),
   `since_return_ms?`. Routine in-bounds motion never logs.
 - `pointer.shown` with reason `returned` gains optional `x`, `y` (landing position). Additive; schema in

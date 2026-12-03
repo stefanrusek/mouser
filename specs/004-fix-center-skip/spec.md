@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-02
 
-**Status**: Draft
+**Status**: Approved
 
 **Input**: User description: "Fix the center-skip 'jump' bug in Mouser. With three computers laid out left | center | right, sometimes moving the pointer from the leftmost to the center makes it skip the center and land on the rightmost computer; moving back left then jumps it to the leftmost; after a couple of tries it behaves. Seems to happen with fast mouse movement; the owner cannot reproduce it on purpose." Scope is frozen: bug fix only, no new features.
 
@@ -23,7 +23,7 @@ Causes below are a hypothesis, inferred from reading the code and not yet confir
 - Primary hypothesis: when the pointer is brought back to the center computer, the pointer is moved to its landing point, but movement already queued from before that move still reports the old parked position. The crossing decision trusts that stale position, so a small movement toward the far edge is judged to have crossed straight out.
 - Secondary hypothesis: one very large single movement can cross an entire display in one step. An existing test treats this as correct, so it may need to be revisited.
 
-A failing reproduction test for the primary hypothesis exists outside the repository history (a stash named `skip-repro-tests`) and will be restored onto the feature branch before planning.
+A failing reproduction test for the primary hypothesis was restored onto the feature branch from a stash named `skip-repro-tests` before planning.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -81,7 +81,7 @@ If a skip happens again, the owner can tell from the diagnostic log what positio
 - **FR-002**: The crossing decision after a pointer return MUST be based on the landing position plus movement that occurred after the return.
 - **FR-003**: A single input movement, however large, MUST NOT carry the pointer across a middle computer's whole width or height entirely. The pointer MUST land on the middle computer first, and continue only on further movement.
 - **FR-004**: Deliberate continued movement past the middle computer's far edge MUST still continue to the far computer, in both directions.
-- **FR-005**: Crossing behaviour for two-computer layouts and for non-fast movement MUST remain unchanged.
+- **FR-005**: Crossing behaviour for normal (non-fast) movement MUST remain unchanged, including on two-computer layouts. The per-event delta cap of FR-003 applies to every layout, so a single movement larger than half a display now takes two events to cross, even with two computers.
 - **FR-006**: The diagnostic log MUST record every cross with the position and movement that drove it and its outcome. It MUST also record a no-cross decision, with the same detail, only when it is a near-miss that matters for diagnosis: the first decision after a pointer return, or one where movement or position reached the edge threshold but was rejected (for example, discarded as stale). Routine in-bounds motion MUST NOT be logged.
 - **FR-007**: The diagnostic log MUST record each return of the pointer to this computer with the landing position, so a return can be placed in time relative to later crossing decisions.
 - **FR-008**: Added logging MUST NOT record routine non-crossing motion line by line (consistent with the near-miss rule in FR-006) and MUST follow the project's existing log format and conventions.
