@@ -82,8 +82,10 @@ All paths are relative to the repo root `/Users/stefanrusek/Code/mouser`. Crate:
 
 ## Phase 5: Polish and Cross-Cutting
 
-- [ ] T022 [P] Update docs that list log events: `docs/troubleshooting.md` (mention `crossing.decided` and the `x`,`y` on `pointer.shown` returned, and how to read a skip from them). Search `docs/` for other crossing or log-event lists and update them. Also check `docs/technical-decisions.md` and `docs/product-requirements.md`; if nothing there needs changing, record "no change" in the task notes.
-- [ ] T023 [P] Check `crates/mouser-core/src/crossing/controller.rs` size and any file-size or lint limits; split a helper out if needed. Run `cargo fmt` and `cargo clippy -p mouser-core --all-targets`.
+- [X] T022 [P] Update docs that list log events: `docs/troubleshooting.md` (mention `crossing.decided` and the `x`,`y` on `pointer.shown` returned, and how to read a skip from them). Search `docs/` for other crossing or log-event lists and update them. Also check `docs/technical-decisions.md` and `docs/product-requirements.md`; if nothing there needs changing, record "no change" in the task notes.
+  - Note: updated docs/troubleshooting.md (log events list and a "reading a skipped computer" paragraph). Checked docs/technical-decisions.md and docs/product-requirements.md: no change. No other docs list crossing or log events.
+- [X] T023 [P] Check `crates/mouser-core/src/crossing/controller.rs` size and any file-size or lint limits; split a helper out if needed. Run `cargo fmt` and `cargo clippy -p mouser-core --all-targets`.
+  - Note: no file-size limit exists in the constitution, CLAUDE.md, docs or xtask (only 100% line coverage in the gate). controller.rs is 440 lines, not split. fmt and clippy clean.
 
 ---
 
