@@ -35,42 +35,57 @@ Evidence gathered 2026-12-03 on branch `004-fix-center-skip`. Method: read the c
 - H2 alone does not explain the log (exits within 5 to 20 ms of arrival after a return are not fast sweeps), so H1
   is the main cause; H2 is a robustness gap the spec requires closing (FR-003).
 
+## Vertical path (added on owner feedback)
+
+- Verified by reading the code, not by running a vertical test: `cross_from_local` already carries both axes. It
+  finds the display by `abs.0` and `abs.1`, forms `wanted` from `abs.0 + dx` and `abs.1 + dy`, and `edges::step`,
+  `edges::exit` (Top/Bottom branches) and `edges::edges` (Bottom/Top adjacency) handle vertical. `move_remote` does the
+  same with `r.at.1 + dy * speed.1`. So a stale `abs.1` after a return, or a huge `dy`, has exactly the exposure of
+  `abs.0`/`dx`. No horizontal-only assumption exists in `edges.rs`; `exit()` tests the horizontal sides first, so a
+  diagonal exit beyond both axes reports Left/Right (existing behavior, unchanged; the cap makes it rarer).
+- Not yet shown on hardware or in a test: the repro file `skip_repro_tests.rs` is horizontal only (Alpha|Beta|Gamma, helpers
+  `push_left/push_right` use abs.y 540). The test harness has no stacked-desk helper; `Method::LayoutSet`
+  (precedent in `crossing/fullscreen_tests.rs:40`) can place displays top|middle|bottom, and `testing.rs` needs a
+  `push_up`/`push_down` pair.
+
 ## Decisions
 
-### D1 - After a return, dead-reckon from the landing point until `abs` is proven fresh
-- Decision: `return_local` records `Landed { at, since: Instant, reckoned }`. While `Landed` is set,
-  `cross_from_local` ignores event `abs` and uses `reckoned` (landing plus summed `dx, dy` of events since),
-  so a stale `abs` cannot matter. `Landed` is cleared when an event's `abs` is within a tolerance (3 px per axis,
-  matching the macOS echo RADIUS) of `reckoned`, or after 250 ms, whichever first. Genuine position correction
-  (OS repositioning) later than that is trusted as today (edge case 5).
-- Rationale: fixes the cause where the data lives (core), not per platform (Principle V); needs no new
-  platform API; independent of where the stale position was.
-- Rejected: dropping events for a fixed window (loses real motion, swallows deliberate movement);
-  per-platform timestamp filtering (three backends, hardware needed to validate); requiring `abs`
-  to be near the landing (rejects legit fast motion).
+### D1 - After a return, dead-reckon from the landing point until `abs` is proven fresh (both axes)
+- Decision: `return_local` records `Landed { at, reckoned, since }` with `at`, `reckoned` as 2-D points `(x, y)`.
+  While `Landed` is set, `cross_from_local` ignores event `abs` on BOTH axes and uses `reckoned`
+  (landing plus summed `dx` and summed `dy` of events since). `Landed` is cleared when an event's `abs` matches
+  `reckoned` on both axes, that is `|abs.x - reckoned.x| <= 3` AND `|abs.y - reckoned.y| <= 3` (3 px, the macOS echo
+  RADIUS; an event fresh on one axis only is still treated as stale), or after 250 ms, whichever first. Genuine
+  position correction after that is trusted as today (edge case 5).
+- Rationale: fixes the cause where the data lives (core), not per platform (Principle V); no new platform API;
+  independent of where, or on which axis, the stale position was.
+- Rejected: dropping events for a fixed window (loses real motion); per-platform timestamp filtering (three
+  backends, hardware needed); requiring `abs` near the landing (rejects legit fast motion).
 - `self.pointer` is set from `reckoned` during the window so other users of `pointer` see the landing.
 
-### D2 - Cap one event's delta to half the source display's extent on that axis
-- Decision: before computing `wanted` in `cross_from_local` and `move_remote`, scale the delta so each axis
-  magnitude is at most half of the current display's desk-space extent on that axis (`Rect.w/2`, `Rect.h/2`,
-  in desk mm for `move_remote`; logical px for local, converted via `to_desk`). Applied to the delta only, so
-  direction is kept. A pointer starting inside a display therefore cannot exit the far side in one event
-  unless it began beyond the midpoint. For the landing case (start at the near edge) at least two events are needed.
-- Rationale: simplest bound that satisfies FR-003 and keeps FR-004/FR-005: normal hardware deltas are far below
-  half a display, so non-fast movement is unchanged; sweeps are many events.
-- Rejected: capping at the remaining distance to the far edge (a pointer already near the edge would still
-  cross in one event: fine, but a huge delta from the landing point would stop exactly at the edge and then
-  cross on the next event, which is the same thing as D2 with extra branches); forbidding a crossing in the
-  same event as an arrival (does not stop dx=5000 on the second event).
-- Open point left to tasks: exact constant (1/2) may be tuned by the implementer, with the tests deciding.
+### D2 - Cap one event's delta per axis to half the source display's extent on that axis
+- Decision: before computing `wanted` in `cross_from_local` and `move_remote`, cap each axis separately:
+  `|dx| <= width/2` and `|dy| <= height/2` of the current display (`Rect.w`, `Rect.h` in desk mm for
+  `move_remote`; local logical px for `cross_from_local`, converted with the display's logical size). Capping is per
+  axis, so a mixed move keeps its direction only approximately (an axis within its cap is untouched); this is acceptable
+  because the cap only bites on implausible deltas. A pointer starting inside a display cannot exit the far
+  side (right or bottom, or left or top) in one event unless it began beyond the midpoint on that axis; from the landing
+  edge at least two events are needed.
+- Rationale: simplest bound that satisfies FR-003 and keeps FR-004/FR-005: normal hardware deltas are far below half a
+  display; sweeps are many events.
+- Rejected: capping at the remaining distance (same result with more branches); forbidding a crossing in the same event
+  as an arrival (does not stop dx=5000 on the second event).
+- Open point left to tasks: exact constant (1/2) may be tuned by the tests.
 
 ### D3 - Logging (Story 2)
-- New event `crossing.decided` (info): written for every cross, and for a no-cross only when it is a near-miss
-  (first decision after a return, or `abs`/movement reached the edge threshold but was rejected, e.g. discarded
-  as stale or capped). Fields: `outcome` (crossed/held_stale/held_capped), `x`, `y` (position used), `dx`, `dy`
-  (movement used, after capping), `after_return` (bool), `since_return_ms?`. Routine in-bounds motion never logs.
+- New event `crossing.decided` (info): written for every cross (left, right, top or bottom), and for a no-cross only when
+  it is a near-miss: the first decision after a return, or `abs` or movement reached the edge threshold on ANY side
+  (left, right, top, bottom) but was rejected (discarded as stale or capped). Fields: `outcome`
+  (crossed/held_stale/held_capped), `side` (left/right/top/bottom: the side exited or approached), `x`, `y`
+  (position used), `dx`, `dy` (movement used on both axes, after capping), `after_return` (bool),
+  `since_return_ms?`. Routine in-bounds motion never logs.
 - `pointer.shown` with reason `returned` gains optional `x`, `y` (landing position). Additive; schema in
-  `crates/mouser-proto/schemas/log-events.schema.json` and `specs/002-mouser-v2/contracts/log-events.md`
-  updated (`additionalProperties: false`, so the schema must change or the tests reject it).
+  `crates/mouser-proto/schemas/log-events.schema.json` and `specs/002-mouser-v2/contracts/log-events.md` updated
+  (`additionalProperties: false`, so the schema must change or the tests reject it).
 - Log volume: bounded by crossings plus one near-miss per return; no per-motion lines (FR-008, Story 2 sc.3).
-- Typed constructors in `logging/events.rs` as for every other event; positions rounded to integers in the log.
+- Typed constructors in `logging/events.rs` as for every other event; positions and movement rounded to integers.

@@ -10,11 +10,13 @@ Hypotheses checked first (details in [research.md](research.md)): the primary hy
 return) is confirmed in core: the restored repro fails exactly as predicted, and the code path
 (`controller.rs:46`, `cross_from_local`) has no link between `abs` and the return warp. Caveat: the real parked
 position on hardware is not established, so the fix is independent of it. The secondary hypothesis (one huge delta
-leaves a whole display) is confirmed by the characterization test and `edges::step`.
+leaves a whole display) is confirmed by the characterization test and `edges::step`. The vertical path has the same
+exposure (verified by reading `cross_from_local`, `move_remote`, `edges.rs`; no vertical test run yet), so the fix and
+tests cover horizontal and vertical.
 
 Fix, core only, no platform or wire changes:
-1. After `return_local`, dead-reckon from the landing point and ignore event `abs` until it is proven fresh (D1).
-2. Cap each event's delta to half the source display's extent (D2).
+1. After `return_local`, dead-reckon from the landing point on both axes and ignore event `abs` until it matches on both axes (D1).
+2. Cap each event's delta per axis: `dx` by display width, `dy` by display height, at half each (D2).
 3. Add `crossing.decided` and landing `x`,`y` on `pointer.shown` for diagnosis (D3).
 4. Update the one test that treats a one-step whole-display crossing as correct (FR-009).
 
@@ -90,13 +92,23 @@ docs/                                                # log catalog / crossing do
 
 ## Test plan (maps to spec)
 
-- FR-001/002, SC-001: repro (stale abs after return) passes; add stale abs at left edge, and returns from right.
-- Edge case "genuine correction": abs jump after 250 ms or inconsistent after proven fresh is trusted.
-- FR-003: dx=5000 from landing stays on Beta; next event crosses. Also in `move_remote` (remote middle computer).
-- FR-004, SC-005: many small steps and a few medium steps reach Gamma, both directions.
-- FR-005/SC-004: all existing crossing tests pass; `state_tests` dx 3000 test updated.
-- FR-006/7/8, SC-003: log tests for `crossing.decided` (cross, near-miss after return, no line for routine motion) and
-  `pointer.shown x/y`; schema validation.
+Each horizontal test has a vertical counterpart on a stacked desk Top|Middle|Bottom (placed with `Method::LayoutSet`,
+precedent `crossing/fullscreen_tests.rs:40`; add `push_up`/`push_down` helpers in `testing.rs`). `skip_repro_tests.rs`
+is horizontal only and gets a vertical sibling (`skip_repro_vertical_tests.rs` or a second section) rather than a rewrite.
+
+- FR-001/002, SC-001: horizontal repro passes; vertical: after the middle returns from Top, `Motion{dy:1, abs:(960,1079)}`
+  (stale near the bottom edge) must not hand control to Bottom; mirrored stale at the top edge and return from Bottom;
+  stale left/right and stale top/bottom.
+- Mixed: stale `abs` wrong on one axis only, with `dx` and `dy` both non-zero, still dead-reckons (match needs both axes
+  within 3 px); an event fresh on x but stale on y does not clear the guard.
+- Edge case "genuine correction": abs jump after 250 ms, or inconsistent after the guard cleared, is trusted.
+- FR-003: `dx=5000` from the landing point stays on the middle; `dy=5000` likewise vertically; a mixed large
+  `(dx, dy)` stays; the next event crosses. Also in `move_remote` (remote middle computer), both axes.
+- FR-004, SC-005: many small steps and a few medium steps reach the far computer, left/right and up/down.
+- FR-005/SC-004: all existing crossing tests pass; `state_tests` dx 3000 test updated (FR-009).
+- FR-006/7/8, SC-003: log tests for `crossing.decided` (cross on each of the four sides, near-miss after a return, no
+  line for routine motion) and `pointer.shown x/y`; schema validation.
+- Unit tests for `cap_delta` per axis in `edges_tests.rs` (non-square display, width != height).
 
 ## Risks
 
