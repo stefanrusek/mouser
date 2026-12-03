@@ -2,11 +2,11 @@
 
 | Event | Level | Peer | Fields |
 |---|---|---|---|
-| `crossing.decided` (new) | info | - | `outcome` (crossed/held_stale/held_capped), `x`, `y` (integers, position the decision used), `dx`, `dy` (integers, movement used after any cap), `after_return` (bool), `since_return_ms?` (integer, present when `after_return`) |
+| `crossing.decided` (new) | info | - | `outcome` (crossed/held_stale/held_capped), `side` (left/right/top/bottom), `x`, `y` (integers, position the decision used), `dx`, `dy` (integers, movement used on both axes after any cap), `after_return` (bool), `since_return_ms?` (integer, present when `after_return`) |
 | `pointer.shown` (changed) | info | - | `reason` (unchanged), plus optional `x`, `y` (integers) present when `reason` is `returned`: the landing position |
 
 Emission rules: `crossing.decided` is written for every cross; for a no-cross only when it is the first
-decision after a return or when position or movement reached the edge threshold and was rejected
+decision after a return or when position or movement reached the edge threshold on any side (left, right, top or bottom) and was rejected
 (`held_stale` = `abs` discarded as stale, `held_capped` = delta capped so the edge was not passed).
 Routine in-bounds motion is never logged. `x`,`y` on `pointer.shown` are additive; consumers that ignore
 unknown optional fields are unaffected.

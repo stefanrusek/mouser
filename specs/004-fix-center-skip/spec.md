@@ -10,7 +10,7 @@
 
 ## Background
 
-The owner runs three computers laid out left | center | right. The center computer is a Mac mini. Occasionally the pointer arrives on the center computer and leaves again for the far computer almost immediately, so the center is skipped. Moving back the other way does the same in reverse. After a couple of tries it behaves.
+The owner runs three computers laid out left | center | right. The center computer is a Mac mini. The same applies to computers stacked top | middle | bottom. Occasionally the pointer arrives on the center computer and leaves again for the far computer almost immediately, so the center is skipped. Moving back the other way does the same in reverse. After a couple of tries it behaves.
 
 Evidence from the center computer's diagnostic log (input to this spec, not a design):
 
@@ -63,7 +63,7 @@ If a skip happens again, the owner can tell from the diagnostic log what positio
 
 - Queued movement from before a return arrives after the pointer has already moved a long way legitimately: the pointer must still follow genuine new movement.
 - The user truly wants to cross quickly: a deliberate fast sweep from left to right must pass through the middle computer and may continue to the far one only if the movement continues past the middle computer's far edge.
-- A computer with a single display versus several displays: the landing and far-edge rules apply per layout, not per display count.
+- A computer with a single display versus several displays: the landing and far-edge rules apply per layout, not per display count. Horizontal and vertical layouts follow the same rules.
 - The pointer returns to the middle computer while the user is already moving the mouse toward the far edge: the pointer arrives, and only movement after arrival counts toward leaving.
 - Genuine position correction (for example the operating system repositioning the pointer on a display change) must not be mistaken for stale queued movement.
 
@@ -79,7 +79,7 @@ If a skip happens again, the owner can tell from the diagnostic log what positio
 
 - **FR-001**: After the pointer arrives on a computer, a crossing decision MUST NOT be made from movement or position data that was produced before the arrival.
 - **FR-002**: The crossing decision after a pointer return MUST be based on the landing position plus movement that occurred after the return.
-- **FR-003**: A single input movement, however large, MUST NOT carry the pointer across a middle computer entirely. The pointer MUST land on the middle computer first, and continue only on further movement.
+- **FR-003**: A single input movement, however large, MUST NOT carry the pointer across a middle computer's whole width or height entirely. The pointer MUST land on the middle computer first, and continue only on further movement.
 - **FR-004**: Deliberate continued movement past the middle computer's far edge MUST still continue to the far computer, in both directions.
 - **FR-005**: Crossing behaviour for two-computer layouts and for non-fast movement MUST remain unchanged.
 - **FR-006**: The diagnostic log MUST record every cross with the position and movement that drove it and its outcome. It MUST also record a no-cross decision, with the same detail, only when it is a near-miss that matters for diagnosis: the first decision after a pointer return, or one where movement or position reached the edge threshold but was rejected (for example, discarded as stale). Routine in-bounds motion MUST NOT be logged.
@@ -106,6 +106,7 @@ If a skip happens again, the owner can tell from the diagnostic log what positio
 ## Assumptions
 
 - The layout in the owner's setup is left | center | right with the Mac mini in the center.
+- The reported skip is horizontal. A vertical stack is not known to be affected, but it is covered because the mechanism is the same on both axes.
 - The hypotheses in Background are unconfirmed; planning MUST confirm them from code and the restored reproduction test, and MUST NOT assume them. If refuted, the requirements above still stand, since they describe behaviour and not cause.
 - No hardware confirmation is possible during implementation; the owner confirms SC-002 afterward.
 - Scope is frozen: this is a bug fix. No new settings, UI, or layout features.
