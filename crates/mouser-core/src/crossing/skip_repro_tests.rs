@@ -30,8 +30,23 @@ async fn beta_returned_from_alpha(nodes: &[TestNode]) {
     assert!(!b.platform.warps().is_empty(), "the return warped");
 }
 
+/// Beta has pushed its pointer out to Gamma and then back.
+async fn beta_returned_from_gamma(nodes: &[TestNode]) {
+    let (b, c) = (&nodes[1], &nodes[2]);
+    push_right(b);
+    eventually("the pointer to be on Gamma", || async {
+        status(b).await.active_computer == c.engine.computer_id()
+    })
+    .await;
+    b.platform.send_input(motion_at(-50.0, (1919.0, 540.0)));
+    eventually("the pointer to be back on Beta", || async {
+        status(b).await.active_computer == b.engine.computer_id()
+    })
+    .await;
+    assert!(!b.platform.warps().is_empty(), "the return warped");
+}
+
 #[tokio::test]
-#[ignore = "repro for center-skip bug"]
 async fn stale_parked_position_after_return_does_not_skip_the_center() {
     let lab = Lab::new();
     let nodes = desk_of(&lab, &["Alpha", "Beta", "Gamma"]).await;
@@ -76,10 +91,10 @@ async fn many_small_steps_visit_the_center_before_the_far_computer() {
     assert_eq!(status(b).await.active_computer, c.engine.computer_id());
 }
 
-/// Characterization only: one huge delta crosses the whole center display in
-/// a single step. No claim that this is the desired behavior.
+/// One huge delta moves the pointer at most half a display: it stays on Beta
+/// and only the next event crosses to Gamma.
 #[tokio::test]
-async fn characterize_one_huge_dx_from_the_landing_point() {
+async fn one_huge_dx_from_the_landing_point_stays_on_the_center() {
     let lab = Lab::new();
     let nodes = desk_of(&lab, &["Alpha", "Beta", "Gamma"]).await;
     let (b, c) = (&nodes[1], &nodes[2]);
@@ -87,9 +102,110 @@ async fn characterize_one_huge_dx_from_the_landing_point() {
     let x = b.platform.warps().last().unwrap().0;
     b.platform.send_input(motion_at(5000.0, (x, 540.0)));
     settle().await;
-    let active = status(b).await.active_computer;
-    println!(
-        "after one dx=5000 from x={x}: active is Gamma = {}",
-        active == c.engine.computer_id()
-    );
+    assert_eq!(status(b).await.active_computer, b.engine.computer_id());
+    // The guard is over after 250 ms; this event's position is honest.
+    b.platform.send_input(motion_at(5000.0, (1900.0, 540.0)));
+    eventually("the pointer to cross on to Gamma", || async {
+        status(b).await.active_computer == c.engine.computer_id()
+    })
+    .await;
+}
+
+/// The mirror: a stale position near Beta's left edge after a return from
+/// Gamma must not carry the pointer on to Alpha.
+#[tokio::test]
+async fn stale_parked_position_after_return_from_gamma_does_not_skip_the_center() {
+    let lab = Lab::new();
+    let nodes = desk_of(&lab, &["Alpha", "Beta", "Gamma"]).await;
+    let b = &nodes[1];
+    beta_returned_from_gamma(&nodes).await;
+    b.platform.send_input(motion_at(-1.0, (0.0, 540.0)));
+    settle().await;
+    assert_eq!(status(b).await.active_computer, b.engine.computer_id());
+}
+
+/// Honest events in medium steps, left to right and right to left: Beta is
+/// visited before the far computer.
+async fn sweep(nodes: &[TestNode], from_gamma: bool) {
+    let (a, b, c) = (&nodes[0], &nodes[1], &nodes[2]);
+    let (step, far) = if from_gamma {
+        beta_returned_from_gamma(nodes).await;
+        (-100.0, a)
+    } else {
+        beta_returned_from_alpha(nodes).await;
+        (100.0, c)
+    };
+    let mut x = b.platform.warps().last().unwrap().0;
+    for _ in 0..12 {
+        x = (x + step).clamp(1.0, 1918.0);
+        b.platform.send_input(motion_at(step, (x, 540.0)));
+        tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+        assert_eq!(
+            status(b).await.active_computer,
+            b.engine.computer_id(),
+            "still on Beta at x={x}"
+        );
+    }
+    for _ in 0..12 {
+        x = (x + step).clamp(1.0, 1918.0);
+        b.platform.send_input(motion_at(step, (x, 540.0)));
+        tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+    }
+    eventually("the pointer to reach the far computer", || async {
+        status(b).await.active_computer == far.engine.computer_id()
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn medium_steps_left_to_right_visit_the_center() {
+    let lab = Lab::new();
+    sweep(&desk_of(&lab, &["Alpha", "Beta", "Gamma"]).await, false).await;
+}
+
+#[tokio::test]
+async fn medium_steps_right_to_left_visit_the_center() {
+    let lab = Lab::new();
+    sweep(&desk_of(&lab, &["Alpha", "Beta", "Gamma"]).await, true).await;
+}
+
+/// The cap is global: on two computers too, a single delta larger than half
+/// the display no longer crosses in one event; the next event does.
+#[tokio::test]
+async fn two_computers_a_huge_dx_needs_a_second_event_to_cross() {
+    let lab = Lab::new();
+    let nodes = desk_of(&lab, &["Alpha", "Beta"]).await;
+    let (a, b) = (&nodes[0], &nodes[1]);
+    a.platform.send_input(motion_at(1900.0, (200.0, 540.0)));
+    settle().await;
+    assert_eq!(status(a).await.active_computer, a.engine.computer_id());
+    a.platform.send_input(motion_at(1000.0, (1000.0, 540.0)));
+    eventually("the pointer to cross to Beta", || async {
+        status(a).await.active_computer == b.engine.computer_id()
+    })
+    .await;
+}
+
+/// A remote middle computer is not skipped by one huge delta either: the
+/// controller drives Beta by device deltas.
+#[tokio::test]
+async fn remote_middle_is_not_skipped_by_a_huge_dx() {
+    let lab = Lab::new();
+    let nodes = desk_of(&lab, &["Alpha", "Beta", "Gamma"]).await;
+    let (a, b, c) = (&nodes[0], &nodes[1], &nodes[2]);
+    push_right(a);
+    eventually("the pointer to be on Beta", || async {
+        status(a).await.active_computer == b.engine.computer_id()
+    })
+    .await;
+    a.platform.send_input(motion_at(5000.0, (0.0, 0.0)));
+    settle().await;
+    assert_eq!(status(a).await.active_computer, b.engine.computer_id());
+    for _ in 0..3 {
+        a.platform.send_input(motion_at(5000.0, (0.0, 0.0)));
+    }
+    eventually("the pointer to go on to Gamma", || async {
+        status(a).await.active_computer == c.engine.computer_id()
+    })
+    .await;
 }

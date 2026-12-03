@@ -697,7 +697,6 @@ pub(crate) fn push_left(node: &TestNode) {
 }
 
 /// Push up through the top edge of the node's display, at `abs.x` 960.
-#[allow(dead_code)] // used by the vertical crossing tests (T006+); drop then
 pub(crate) fn push_up(node: &TestNode) {
     node.platform
         .send_input(mouser_platform::LocalInput::Motion {
@@ -708,7 +707,6 @@ pub(crate) fn push_up(node: &TestNode) {
 }
 
 /// Push down through the bottom edge of the node's display, at `abs.x` 960.
-#[allow(dead_code)] // used by the vertical crossing tests (T006+); drop then
 pub(crate) fn push_down(node: &TestNode) {
     node.platform
         .send_input(mouser_platform::LocalInput::Motion {
@@ -720,7 +718,6 @@ pub(crate) fn push_down(node: &TestNode) {
 
 /// A desk of Top, Middle and Bottom stacked in that order, each display one
 /// 296 mm step below the one above, all connected and placed.
-#[allow(dead_code)] // used by the vertical crossing tests (T006+); drop then
 pub(crate) async fn stacked_desk(lab: &Lab) -> Vec<TestNode> {
     let nodes = desk_of(lab, &["Top", "Middle", "Bottom"]).await;
     let mut layout = layout_of(&nodes[0]).await;
@@ -737,6 +734,16 @@ pub(crate) async fn stacked_desk(lab: &Lab) -> Vec<TestNode> {
     }
     let _: mouser_proto::control::Empty = call(&nodes[0], Method::LayoutSet, layout).await;
     ready(&nodes).await;
+    // `ready` can pass on the old placement: wait for the stacked one.
+    for node in &nodes {
+        eventually("every computer to hold the stacked layout", || async {
+            let crossing = node.engine.ctx.crossing.guard();
+            let mut ys: Vec<i32> = crossing.map.placed.iter().map(|p| p.rect.y).collect();
+            ys.sort_unstable();
+            ys == [y as i32, y as i32 + 296, y as i32 + 592]
+        })
+        .await;
+    }
     nodes
 }
 

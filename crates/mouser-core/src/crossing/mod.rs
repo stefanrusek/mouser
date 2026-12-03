@@ -66,6 +66,8 @@ mod sas_tests;
 #[cfg(test)]
 mod skip_repro_tests;
 #[cfg(test)]
+mod skip_repro_vertical_tests;
+#[cfg(test)]
 mod state_tests;
 
 use crate::lock::LockExt;
@@ -193,6 +195,8 @@ pub(crate) struct Crossing {
     pub letters_from: Option<ComputerId>,
     /// Where the pointer was when this computer's own mouse last moved it.
     pub pointer: (f64, f64),
+    /// Set from a return until the event positions can be trusted again.
+    pub landed: Option<pointer::Landed>,
     /// The clipboard task, told of the paste shortcut and the hotkey.
     pub clipboard: UnboundedSender<Command>,
     /// Files being dragged out of this computer; `None` where the platform
@@ -250,6 +254,7 @@ impl Crossing {
             jump: None,
             letters_from: None,
             pointer: (0.0, 0.0),
+            landed: None,
             clipboard: host.clipboard,
             drag: host.drag,
             transfers: host.transfers,

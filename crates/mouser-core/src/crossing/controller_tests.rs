@@ -261,7 +261,11 @@ async fn every_display_of_a_computer_is_reachable() {
     )
     .await;
     a.platform.take_injected();
-    b.platform.send_input(motion(-5000.0));
+    // One event moves the pointer at most half a display, so it takes a few
+    // to cross Alpha's right display (004: the per-event delta cap).
+    for _ in 0..4 {
+        b.platform.send_input(motion(-5000.0));
+    }
     injected_where(
         &a.platform,
         "Alpha's left display",
@@ -286,7 +290,10 @@ async fn control_passes_between_remote_computers() {
     })
     .await;
     // Right across Beta and onto Gamma.
-    a.platform.send_input(motion(1920.0));
+    // (A few events: each moves the pointer at most half a display.)
+    for _ in 0..4 {
+        a.platform.send_input(motion(1920.0));
+    }
     injected_where(&c.platform, "Gamma", |i| {
         matches!(i, Injected::MotionAbs { .. })
     })
@@ -430,7 +437,9 @@ async fn the_remote_pointer_stops_at_the_edge_of_the_last_display() {
         matches!(i, Injected::MotionAbs { .. })
     })
     .await;
-    a.platform.send_input(motion(100000.0));
+    for _ in 0..4 {
+        a.platform.send_input(motion(100000.0));
+    }
     injected_where(
         &b.platform,
         "the wall",

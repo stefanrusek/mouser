@@ -326,12 +326,19 @@ mod control_changed {
         let (a, b, g) = (&nodes[0], &nodes[1], &nodes[2]);
         push_right(a);
         moved(a, a, b, "crossing").await;
-        // Far enough to leave Beta's display on its right.
-        a.platform.send_input(LocalInput::Motion {
+        // FR-009: one event moves the pointer at most half a display, so
+        // even a huge delta lands on Beta first (it used to skip Beta
+        // entirely) and only continued movement crosses on to Gamma.
+        let big = LocalInput::Motion {
             dx: 3000.0,
             dy: 0.0,
             abs: (0.0, 0.0),
-        });
+        };
+        a.platform.send_input(big);
+        settle().await;
+        assert_eq!(status(a).await.active_computer, b.engine.computer_id());
+        a.platform.send_input(big);
+        a.platform.send_input(big);
         moved(a, b, g, "crossing").await;
         moved(g, a, g, "entered").await;
     }
