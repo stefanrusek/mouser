@@ -55,7 +55,7 @@ If a skip happens again, the owner can tell from the diagnostic log what positio
 
 **Acceptance Scenarios**:
 
-1. **Given** a crossing decision is made (cross or no cross), **When** the owner reads the log, **Then** the log shows the position and movement the decision was based on and the outcome.
+1. **Given** a crossing decision is made, **When** the owner reads the log, **Then** the log shows the position and movement the decision was based on and the outcome. Every cross is logged; a no-cross decision is logged only when it is a near-miss (see FR-006).
 2. **Given** the pointer returns to this computer, **When** the owner reads the log, **Then** the log shows the return, the landing position, and its time relative to the following movement.
 3. **Given** normal heavy use, **When** the log is written, **Then** it does not grow without bound; routine non-crossing motion is not logged one line per movement.
 
@@ -67,6 +67,12 @@ If a skip happens again, the owner can tell from the diagnostic log what positio
 - The pointer returns to the middle computer while the user is already moving the mouse toward the far edge: the pointer arrives, and only movement after arrival counts toward leaving.
 - Genuine position correction (for example the operating system repositioning the pointer on a display change) must not be mistaken for stale queued movement.
 
+## Clarifications
+
+### Session 2026-12-03
+
+- Q: Which "no cross" decisions must the diagnostic log record, given FR-006 and FR-008? -> A: Log every cross. Log a no-cross only when it is a near-miss: the first decision after a pointer return, or one where movement or position reached the edge threshold but was rejected (for example, discarded as stale). Routine in-bounds motion is never logged.
+
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
@@ -76,9 +82,9 @@ If a skip happens again, the owner can tell from the diagnostic log what positio
 - **FR-003**: A single input movement, however large, MUST NOT carry the pointer across a middle computer entirely. The pointer MUST land on the middle computer first, and continue only on further movement.
 - **FR-004**: Deliberate continued movement past the middle computer's far edge MUST still continue to the far computer, in both directions.
 - **FR-005**: Crossing behaviour for two-computer layouts and for non-fast movement MUST remain unchanged.
-- **FR-006**: The diagnostic log MUST record each crossing decision with the position and movement that drove it and its outcome.
+- **FR-006**: The diagnostic log MUST record every cross with the position and movement that drove it and its outcome. It MUST also record a no-cross decision, with the same detail, only when it is a near-miss that matters for diagnosis: the first decision after a pointer return, or one where movement or position reached the edge threshold but was rejected (for example, discarded as stale). Routine in-bounds motion MUST NOT be logged.
 - **FR-007**: The diagnostic log MUST record each return of the pointer to this computer with the landing position, so a return can be placed in time relative to later crossing decisions.
-- **FR-008**: Added logging MUST NOT record routine non-crossing motion line by line and MUST follow the project's existing log format and conventions.
+- **FR-008**: Added logging MUST NOT record routine non-crossing motion line by line (consistent with the near-miss rule in FR-006) and MUST follow the project's existing log format and conventions.
 - **FR-009**: An existing test that treats a one-step whole-display crossing as correct MUST be updated to match FR-003, with the reason recorded.
 
 ### Key Entities
