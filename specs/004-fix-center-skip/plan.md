@@ -1,0 +1,105 @@
+# Implementation Plan: Fix the Center-Skip Pointer Jump
+
+**Branch**: `004-fix-center-skip` | **Date**: 2026-12-03 | **Spec**: [spec.md](spec.md)
+
+**Input**: Feature specification from `/specs/004-fix-center-skip/spec.md`
+
+## Summary
+
+Hypotheses checked first (details in [research.md](research.md)): the primary hypothesis (stale `abs` trusted after a
+return) is confirmed in core: the restored repro fails exactly as predicted, and the code path
+(`controller.rs:46`, `cross_from_local`) has no link between `abs` and the return warp. Caveat: the real parked
+position on hardware is not established, so the fix is independent of it. The secondary hypothesis (one huge delta
+leaves a whole display) is confirmed by the characterization test and `edges::step`.
+
+Fix, core only, no platform or wire changes:
+1. After `return_local`, dead-reckon from the landing point and ignore event `abs` until it is proven fresh (D1).
+2. Cap each event's delta to half the source display's extent (D2).
+3. Add `crossing.decided` and landing `x`,`y` on `pointer.shown` for diagnosis (D3).
+4. Update the one test that treats a one-step whole-display crossing as correct (FR-009).
+
+## Technical Context
+
+**Language/Version**: Rust (workspace edition as in repo)
+
+**Primary Dependencies**: none new
+
+**Storage**: N/A (JSON Lines log, existing rotation)
+
+**Testing**: `cargo test -p mouser-core` with `VirtualPlatform` (`crossing/skip_repro_tests.rs`, `state_tests.rs`, `events_tests.rs`)
+
+**Target Platform**: macOS, Windows, Linux (core is platform-neutral; fix is in `mouser-core`)
+
+**Project Type**: desktop app, Rust workspace
+
+**Performance Goals**: no added per-event allocation; reckoning is O(1) per motion event
+
+**Constraints**: two-computer and non-fast movement unchanged (FR-005); no new settings or UI; log volume bounded
+
+**Scale/Scope**: about 5 source files touched, scope frozen to this bug
+
+## Constitution Check
+
+- I Reliability First: reliability fix with a regression test that reproduces the failure (VI). Pass.
+- II UI: no UI change. Pass.
+- III LAN: no network or wire change. Pass.
+- IV Agent-friendly: logs stay JSON Lines via the typed catalog; schema and contract updated. Pass.
+- V Cross-platform parity: fix is in core, so all platforms get it; macOS hardware confirmation by owner afterward. Pass.
+- VI Test the Seams: repro un-ignored, mirrored cases, log schema tests. Pass.
+- VII Simplicity: one small state value and one pure function; no new settings. Complexity Tracking: none.
+
+Re-check after design: unchanged, pass.
+
+## Project Structure
+
+### Documentation
+
+```text
+specs/004-fix-center-skip/
+├── plan.md
+├── research.md
+├── data-model.md
+├── quickstart.md
+├── contracts/log-events-delta.md
+└── tasks.md        # /speckit-tasks, not created here
+```
+
+### Source Code
+
+```text
+crates/mouser-core/src/
+├── crossing/
+│   ├── controller.rs          # Landed state set in return_local; reckoning + cap in cross_from_local, move_remote
+│   ├── mod.rs                 # Crossing gains `landed`
+│   ├── skip_repro_tests.rs    # un-ignore repro, mirror, characterization becomes assertion
+│   └── state_tests.rs         # update dx 3000 whole-display test (FR-009, reason recorded)
+├── layout/edges.rs            # cap_delta (+ unit tests in edges_tests.rs)
+└── logging/events.rs, events_tests.rs   # crossing.decided, pointer.shown x/y
+crates/mouser-proto/schemas/log-events.schema.json   # new event and optional fields
+specs/002-mouser-v2/contracts/log-events.md          # catalog rows
+docs/                                                # log catalog / crossing docs if they list events (Polish phase rule)
+```
+
+**Structure Decision**: single existing crate; no new modules beyond a small `landed` helper next to `pointer.rs` if
+`controller.rs` size warrants it.
+
+## Phases
+
+- Phase 0: [research.md](research.md), done; both hypotheses resolved, no NEEDS CLARIFICATION left.
+- Phase 1: [data-model.md](data-model.md), [contracts/log-events-delta.md](contracts/log-events-delta.md), [quickstart.md](quickstart.md), done.
+
+## Test plan (maps to spec)
+
+- FR-001/002, SC-001: repro (stale abs after return) passes; add stale abs at left edge, and returns from right.
+- Edge case "genuine correction": abs jump after 250 ms or inconsistent after proven fresh is trusted.
+- FR-003: dx=5000 from landing stays on Beta; next event crosses. Also in `move_remote` (remote middle computer).
+- FR-004, SC-005: many small steps and a few medium steps reach Gamma, both directions.
+- FR-005/SC-004: all existing crossing tests pass; `state_tests` dx 3000 test updated.
+- FR-006/7/8, SC-003: log tests for `crossing.decided` (cross, near-miss after return, no line for routine motion) and
+  `pointer.shown x/y`; schema validation.
+
+## Risks
+
+- Dead-reckoning assumes `dx` is reliable after a return (macOS delta fields are; Windows/Linux backends pass raw
+  deltas). If hardware shows legit motion rejected, the 250 ms bound limits the damage.
+- Owner confirms SC-002 on hardware afterward; no hardware access during implementation.
