@@ -39,6 +39,13 @@ pub fn overlap(a: &Rect, b: &Rect) -> bool {
     a.x < b.right() && b.x < a.right() && a.y < b.bottom() && b.y < a.bottom()
 }
 
+/// Limit one event's motion to half the display's size per axis, each axis
+/// independently, sign preserved. `extent` is `(width, height)`.
+pub fn cap_delta(extent: (f64, f64), delta: (f64, f64)) -> (f64, f64) {
+    let (hw, hh) = (extent.0 / 2.0, extent.1 / 2.0);
+    (delta.0.clamp(-hw, hw), delta.1.clamp(-hh, hh))
+}
+
 /// A display with its rectangle in desk space.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Placed {

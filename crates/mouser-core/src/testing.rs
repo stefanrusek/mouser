@@ -696,6 +696,50 @@ pub(crate) fn push_left(node: &TestNode) {
         });
 }
 
+/// Push up through the top edge of the node's display, at `abs.x` 960.
+#[allow(dead_code)] // used by the vertical crossing tests (T006+); drop then
+pub(crate) fn push_up(node: &TestNode) {
+    node.platform
+        .send_input(mouser_platform::LocalInput::Motion {
+            dx: 0.0,
+            dy: -1.0,
+            abs: (960.0, 0.0),
+        });
+}
+
+/// Push down through the bottom edge of the node's display, at `abs.x` 960.
+#[allow(dead_code)] // used by the vertical crossing tests (T006+); drop then
+pub(crate) fn push_down(node: &TestNode) {
+    node.platform
+        .send_input(mouser_platform::LocalInput::Motion {
+            dx: 0.0,
+            dy: 1.0,
+            abs: (960.0, 1079.0),
+        });
+}
+
+/// A desk of Top, Middle and Bottom stacked in that order, each display one
+/// 296 mm step below the one above, all connected and placed.
+#[allow(dead_code)] // used by the vertical crossing tests (T006+); drop then
+pub(crate) async fn stacked_desk(lab: &Lab) -> Vec<TestNode> {
+    let nodes = desk_of(lab, &["Top", "Middle", "Bottom"]).await;
+    let mut layout = layout_of(&nodes[0]).await;
+    let x = layout["placements"][0]["x"].clone();
+    let y = layout["placements"][0]["y"].as_i64().unwrap();
+    for (row, node) in nodes.iter().enumerate() {
+        let id = json!(node.engine.computer_id().to_string());
+        for p in layout["placements"].as_array_mut().unwrap() {
+            if p["display_id"]["computer"] == id {
+                p["x"] = x.clone();
+                p["y"] = json!(y + 296 * row as i64);
+            }
+        }
+    }
+    let _: mouser_proto::control::Empty = call(&nodes[0], Method::LayoutSet, layout).await;
+    ready(&nodes).await;
+    nodes
+}
+
 /// Wait until the platform has been asked to inject something matching `pred`.
 pub(crate) async fn injected_where(
     platform: &VirtualPlatform,

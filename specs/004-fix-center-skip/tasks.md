@@ -14,7 +14,7 @@ All paths are relative to the repo root `/Users/stefanrusek/Code/mouser`. Crate:
 
 ## Phase 1: Setup
 
-- [ ] T001 Confirm baseline: run `cargo test -p mouser-core crossing` and `cargo test -p mouser-core logging`, and `cargo test -p mouser-core skip_repro -- --include-ignored` to see the known failing repro `stale_parked_position_after_return_does_not_skip_the_center` in `crates/mouser-core/src/crossing/skip_repro_tests.rs`. Record nothing; this is only a baseline.
+- [X] T001 Confirm baseline: run `cargo test -p mouser-core crossing` and `cargo test -p mouser-core logging`, and `cargo test -p mouser-core skip_repro -- --include-ignored` to see the known failing repro `stale_parked_position_after_return_does_not_skip_the_center` in `crates/mouser-core/src/crossing/skip_repro_tests.rs`. Record nothing; this is only a baseline.
 
 ---
 
@@ -22,9 +22,9 @@ All paths are relative to the repo root `/Users/stefanrusek/Code/mouser`. Crate:
 
 **Purpose**: Pure helper and test harness pieces that both the fix and the tests need.
 
-- [ ] T002 [P] Add `pub fn cap_delta(extent: (f64, f64), delta: (f64, f64)) -> (f64, f64)` to `crates/mouser-core/src/layout/edges.rs`: `extent = (width, height)`; limit `dx` to `width/2` and `dy` to `height/2`, each axis independently, sign preserved. Pure, no allocation.
-- [ ] T003 [P] Unit tests for `cap_delta` in `crates/mouser-core/src/layout/edges_tests.rs`: use a non-square display (width != height); cover per-axis capping, negative deltas, an axis within its cap untouched, mixed `(dx, dy)` with only one axis over cap, zero delta.
-- [ ] T004 [P] Add `push_up` and `push_down` helpers to `crates/mouser-core/src/testing.rs`, mirroring `push_left`/`push_right` (vertical motion at a fixed `abs.x`, e.g. 960), and a helper that builds a stacked Top|Middle|Bottom desk via `Method::LayoutSet` (precedent: `crates/mouser-core/src/crossing/fullscreen_tests.rs:40`).
+- [X] T002 [P] Add `pub fn cap_delta(extent: (f64, f64), delta: (f64, f64)) -> (f64, f64)` to `crates/mouser-core/src/layout/edges.rs`: `extent = (width, height)`; limit `dx` to `width/2` and `dy` to `height/2`, each axis independently, sign preserved. Pure, no allocation.
+- [X] T003 [P] Unit tests for `cap_delta` in `crates/mouser-core/src/layout/edges_tests.rs`: use a non-square display (width != height); cover per-axis capping, negative deltas, an axis within its cap untouched, mixed `(dx, dy)` with only one axis over cap, zero delta.
+- [X] T004 [P] Add `push_up` and `push_down` helpers to `crates/mouser-core/src/testing.rs`, mirroring `push_left`/`push_right` (vertical motion at a fixed `abs.x`, e.g. 960), and a helper that builds a stacked Top|Middle|Bottom desk via `Method::LayoutSet` (precedent: `crates/mouser-core/src/crossing/fullscreen_tests.rs:40`).
 
 **Checkpoint**: `cap_delta` tests pass; helpers compile.
 
