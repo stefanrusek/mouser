@@ -83,6 +83,7 @@ impl Crossing {
         }
         // Just after a return the event positions are stale: dead-reckon from
         // the landing point until one agrees or the window ends.
+        let after_return = self.landed.map(|l| (l.since, l.decided));
         let mut base = abs;
         if let Some(l) = self.landed {
             match self.local_display_at(l.reckoned) {
@@ -104,32 +105,53 @@ impl Crossing {
             return;
         };
         let source = &self.map.placed[here];
-        let (ox, oy) = source.display.origin_local;
         let (lw, lh) = source.display.logical_size;
-        let (dx, dy) = edges::cap_delta((f64::from(lw), f64::from(lh)), (dx, dy));
+        let raw = (dx, dy);
+        let (dx, dy) = edges::cap_delta((f64::from(lw), f64::from(lh)), raw);
+        let stale = base != abs;
         if self.landed.is_some() {
             let next = self.clamp_local(here, (base.0 + dx, base.1 + dy));
             if let Some(l) = self.landed.as_mut() {
                 l.reckoned = next;
+                l.decided = true;
             }
         }
+        let wanted = self.desk_point(here, (base.0 + dx, base.1 + dy));
+        let step = equalize::step(&self.map.placed, here, wanted, self.map.equalize);
+        let remote = |to: usize| self.map.placed[to].display.display_id.computer != self.me;
+        let (mx, my) = edges::mm_per_px(&self.map.placed[here]);
+        let decision = super::decision_log::Decision {
+            here,
+            base,
+            abs,
+            raw,
+            moved: (dx, dy),
+            stale,
+            after_return,
+        };
+        match step {
+            Step::Cross { to, at } if remote(to) => {
+                if self.may_cross(here, wanted, true, now) {
+                    self.log_decision(&decision, Some(true), now);
+                    self.release_current();
+                    self.begin(to, at, (mx, my), abs, ControlHow::Crossing);
+                } else {
+                    self.log_decision(&decision, Some(false), now);
+                }
+            }
+            Step::Cross { .. } => self.log_decision(&decision, None, now),
+            _ => {
+                self.bumps.release();
+                self.log_decision(&decision, None, now);
+            }
+        }
+    }
+
+    /// Local point `p` of this computer's display `here` as a desk point.
+    pub(super) fn desk_point(&self, here: usize, p: (f64, f64)) -> (f64, f64) {
         let source = &self.map.placed[here];
-        let wanted = edges::to_desk(
-            source,
-            (base.0 + dx - f64::from(ox), base.1 + dy - f64::from(oy)),
-        );
-        let (mx, my) = edges::mm_per_px(source);
-        match equalize::step(&self.map.placed, here, wanted, self.map.equalize) {
-            Step::Cross { to, at }
-                if self.map.placed[to].display.display_id.computer != self.me
-                    && self.may_cross(here, wanted, true, now) =>
-            {
-                self.release_current();
-                self.begin(to, at, (mx, my), abs, ControlHow::Crossing);
-            }
-            Step::Cross { .. } => {}
-            _ => self.bumps.release(),
-        }
+        let (ox, oy) = source.display.origin_local;
+        edges::to_desk(source, (p.0 - f64::from(ox), p.1 - f64::from(oy)))
     }
 
     /// The index of this computer's display holding local point `p`.
@@ -267,11 +289,14 @@ impl Crossing {
         let (x, y) = at.unwrap_or(r.back);
         self.moved(r.computer, self.me, why);
         // A refusal leaves nothing more to do: control is back regardless.
-        self.ungrab(if how == Return::Quit {
-            PointerShown::Quit
-        } else {
-            PointerShown::Returned
-        });
+        self.ungrab(
+            if how == Return::Quit {
+                PointerShown::Quit
+            } else {
+                PointerShown::Returned
+            },
+            Some((x, y)),
+        );
         self.landed = Some(super::pointer::Landed::new((x, y), Instant::now()));
         self.pointer = (x, y);
         let io = self.io.as_mut().expect("input is running");

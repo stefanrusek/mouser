@@ -22,15 +22,19 @@ impl Crossing {
     }
 
     /// Release the grab and show the pointer, and then say so. A computer
-    /// whose input never started has nothing to ungrab.
-    pub(super) fn ungrab(&mut self, reason: PointerShown) {
+    /// whose input never started has nothing to ungrab. `landing` is where
+    /// the pointer is put, for a return.
+    pub(super) fn ungrab(&mut self, reason: PointerShown, landing: Option<(f64, f64)>) {
         let Some(io) = self.io.as_mut() else {
             return;
         };
         let result = io.capture.set_grabbed(false);
         self.tally(InputKind::Grab, None, &result);
         if result.is_ok() && std::mem::take(&mut self.pointer_hidden) {
-            self.log.write(events::pointer_shown(reason));
+            self.log.write(match landing {
+                Some((x, y)) if reason == PointerShown::Returned => events::pointer_returned(x, y),
+                _ => events::pointer_shown(reason),
+            });
         }
     }
 
@@ -59,6 +63,10 @@ pub(crate) struct Landed {
     /// Where the pointer has got to, from the landing point and the deltas.
     pub reckoned: (f64, f64),
     pub since: Instant,
+    /// Whether a crossing decision was made since the landing.
+    pub decided: bool,
+    /// Whether a stale position that would have crossed was already logged.
+    pub stale_told: bool,
 }
 
 impl Landed {
@@ -66,6 +74,8 @@ impl Landed {
         Self {
             reckoned: at,
             since: now,
+            decided: false,
+            stale_told: false,
         }
     }
 
