@@ -86,19 +86,19 @@ impl Crossing {
         let after_return = self.landed.map(|l| (l.since, l.decided));
         let mut base = abs;
         if let Some(l) = self.landed {
-            match self.local_display_at(l.reckoned) {
-                Some(h) => {
-                    let (lw, lh) = self.map.placed[h].display.logical_size;
-                    let step = edges::cap_delta((f64::from(lw), f64::from(lh)), (dx, dy));
-                    let next = self.clamp_local(h, (l.reckoned.0 + step.0, l.reckoned.1 + step.1));
-                    if l.over(next, abs, now) {
-                        self.landed = None;
-                    } else {
-                        base = l.reckoned;
-                        self.pointer = base;
-                    }
+            // Where the next event would put the dead-reckoned point, if the
+            // point is still on a local display.
+            let next = self.local_display_at(l.reckoned).map(|h| {
+                let (lw, lh) = self.map.placed[h].display.logical_size;
+                let step = edges::cap_delta((f64::from(lw), f64::from(lh)), (dx, dy));
+                self.clamp_local(h, (l.reckoned.0 + step.0, l.reckoned.1 + step.1))
+            });
+            match next {
+                Some(next) if !l.over(next, abs, now) => {
+                    base = l.reckoned;
+                    self.pointer = base;
                 }
-                None => self.landed = None,
+                _ => self.landed = None,
             }
         }
         let Some(here) = self.local_display_at(base) else {

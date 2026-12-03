@@ -230,6 +230,34 @@ async fn different_densities_keep_the_position_and_the_physical_speed() {
     .await;
 }
 
+/// A push past the edge of one display onto another display of the same
+/// computer is no crossing: the pointer stays here.
+#[tokio::test]
+async fn a_push_onto_a_display_of_the_same_computer_stays_here() {
+    let lab = Lab::new();
+    let alpha = VirtualPlatform::new();
+    alpha.set_displays(vec![
+        screen("left", (0.0, 0.0)),
+        screen("right", (1920.0, 0.0)),
+    ]);
+    let a = lab.start_with("Alpha", alpha, |_| {}).await;
+    let b = lab.start("Beta").await;
+    let _: mouser_proto::control::Desk =
+        call(&a, Method::DeskCreate, json!({"name": "Home"})).await;
+    admit(&a, &b).await;
+    eventually("three displays placed", || async {
+        a.engine.ctx.crossing.lock().unwrap().map.placed.len() == 3
+    })
+    .await;
+    a.platform.send_input(LocalInput::Motion {
+        dx: 5.0,
+        dy: 0.0,
+        abs: (1919.0, 540.0),
+    });
+    settle().await;
+    assert!(!a.platform.is_grabbed());
+}
+
 #[tokio::test]
 async fn every_display_of_a_computer_is_reachable() {
     let lab = Lab::new();
